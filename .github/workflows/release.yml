@@ -53,6 +53,8 @@ jobs:
               raise SystemExit("Numeric prerelease identifiers cannot have leading zeroes.")
 
           cargo_version = tomllib.loads(Path("Cargo.toml").read_text())["package"]["version"]
+          if cargo_version == "0.0.0":
+              raise SystemExit("Development builds cannot be released.")
           if cargo_version != version:
               raise SystemExit(f"Tag {tag} does not match Cargo.toml version {cargo_version}.")
           escaped = re.escape(version)

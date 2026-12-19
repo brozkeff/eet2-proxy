@@ -40,14 +40,18 @@ check_imports() {
                 printf 'Could not read Windows DLL imports: %s\n' "$artifact" >&2
                 return 1
             fi
-            if grep -Eq '^(libgcc_s_.*|libstdc\+\+-[0-9]+|libwinpthread-[0-9]+)\.dll$' <<<"$imports"; then
-                printf 'Unexpected MinGW runtime DLL in %s:\n%s\n' "$artifact" "$imports" >&2
+            if grep -Eq '^(libgcc_s_.*|libstdc\+\+-[0-9]+|libwinpthread-[0-9]+|libssl.*|libcrypto.*)\.dll$' <<<"$imports"; then
+                printf 'Unexpected runtime DLL in %s:\n%s\n' "$artifact" "$imports" >&2
                 return 1
             fi
             ;;
         'Mach-O 64-bit executable arm64'*)
             reader=$(find_tool otool)
-            "$reader" -L "$artifact"
+            imports=$("$reader" -L "$artifact")
+            if grep -Eiq '/lib(ssl|crypto)[.-]' <<<"$imports"; then
+                printf 'Unexpected OpenSSL import in %s:\n%s\n' "$artifact" "$imports" >&2
+                return 1
+            fi
             ;;
         *)
             printf 'Unsupported artifact format for %s: %s\n' "$artifact" "$format" >&2
