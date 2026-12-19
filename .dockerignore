@@ -1,0 +1,6 @@
+**
+!Dockerfile
+!LICENSE
+!dist/
+!dist/x86_64-unknown-linux-musl/
+!dist/x86_64-unknown-linux-musl/eet2-wrapper
