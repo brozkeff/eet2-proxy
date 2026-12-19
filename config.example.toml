@@ -1,0 +1,6 @@
+environment = 'playground'
+listen = '127.0.0.1:8787'
+pkcs12_path = 'secrets/eet-certificate.p12'
+password_file = 'secrets/eet-password'
+# Při naslouchání mimo loopback je soubor s tokenem povinný.
+# token_file = 'secrets/eet-token'

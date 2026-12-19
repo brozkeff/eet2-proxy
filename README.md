@@ -1,0 +1,145 @@
+# EET 2.0 proxy
+
+Proxy přijímá požadavky přes JSON-RPC, podepisuje zprávy pokladním certifikátem
+a posílá je do EET 2.0. Z aplikace ji můžete volat běžným požadavkem HTTP.
+Formát zpráv a testovací certifikáty zveřejňuje [Finanční správa](https://eet.gov.cz/cs/pro-vyvojare/dokumenty-ke-stazeni).
+
+## Sestavení na Macu
+
+Potřebujete Rust spravovaný přes `rustup` a nástroje Xcode Command Line Tools.
+V kořeni repozitáře spusťte:
+
+```sh
+./scripts/check.sh
+./scripts/build.sh native
+```
+
+Na Macu s čipem Apple vznikne soubor
+`dist/aarch64-apple-darwin/eet2-wrapper`. Pro sestavení na všech třech
+platformách doinstalujte Linux a Windows toolchainy:
+
+```sh
+brew install zig mingw-w64 binutils
+cargo install --locked cargo-zigbuild --version 0.25.1
+rustup target add x86_64-unknown-linux-musl x86_64-pc-windows-gnu
+./scripts/build.sh all
+```
+
+Skript bere i samotný cílový triple. Binárky pro Linux a Windows uloží do
+`dist/x86_64-unknown-linux-musl/` a `dist/x86_64-pc-windows-gnu/`.
+Vývojovou binárku poznáte podle výstupu `eet2-wrapper --version`.
+
+## První ověření v Playgroundu
+
+1. Na webu Finanční správy si stáhněte sadu pokladních certifikátů pro
+   Playground. Pro příklad níže použijte soubor pro EIC `CZ00000019` a
+   přiložený soubor s heslem.
+2. Zkopírujte `config.example.toml` do `config.toml`, ponechte
+   `environment = 'playground'` a doplňte cesty k oběma souborům. Relativní
+   cesty se počítají od adresáře s konfigurací.
+3. Spusťte proxy:
+
+   ```sh
+   ./dist/aarch64-apple-darwin/eet2-wrapper serve --config config.toml
+   ```
+
+4. Uložte požadavek do `request.json`. Do `dat_trzby` doplňte aktuální
+   datum a čas s časovým posunem a pro další test zvolte nové `porad_cis`.
+
+   ```json
+   {
+     "jsonrpc": "2.0",
+     "id": 1,
+     "method": "eet.verify",
+     "params": {
+       "data": {
+         "eic_popl": "CZ00000019",
+         "id_jednotky": 1,
+         "id_pokl": "test",
+         "porad_cis": "test-001",
+         "dat_trzby": "2026-12-19T12:00:00+01:00",
+         "celk_trzba": "100.00"
+       }
+     }
+   }
+   ```
+
+5. Odešlete požadavek. Úspěšné ověření vrátí `status: "verified"` a
+   `eet_code: 0`. Spuštěnou proxy můžete ověřit i přes `GET /healthz`.
+
+   ```sh
+   curl -H 'Content-Type: application/json' --data @request.json http://127.0.0.1:8787/rpc
+   ```
+
+Pro zkušební odeslání tržby zvolte `eet.submit`. Playground vrací zkušební
+kód POK s koncovkou `-ff`.
+
+## Volání z aplikace
+
+Obě metody přijímají stejné parametry. Použijte řetězec nebo celé číslo
+jako `id`. Částky zapisujte jako řetězce se dvěma desetinnými místy.
+Volitelná pole v `data` jsou `eic_poverujiciho`, `povereni_vice_popl`,
+`urceno_cerp_zuct` a `cerp_zuct`.
+
+Python:
+
+```python
+from pathlib import Path
+from urllib.request import Request, urlopen
+
+request = Request(
+    "http://127.0.0.1:8787/rpc",
+    data=Path("request.json").read_bytes(),
+    headers={"Content-Type": "application/json"},
+)
+with urlopen(request, timeout=15) as response:
+    print(response.read().decode())
+```
+
+PHP:
+
+```php
+<?php
+$context = stream_context_create(['http' => [
+    'method' => 'POST',
+    'header' => "Content-Type: application/json\r\n",
+    'content' => file_get_contents('request.json'),
+    'timeout' => 15,
+]]);
+echo file_get_contents('http://127.0.0.1:8787/rpc', false, $context);
+```
+
+Výsledek obsahuje `message_uuid` a stav `accepted`, `verified`, `rejected`,
+`not_sent` nebo `unknown`. Podle odpovědi v něm najdete také `pok`,
+`warnings`, `eet_code`, `eet_message`, `test` nebo
+`upstream_transaction_id`. Při chybě volání hledejte objekt `error`.
+
+Uložte tržbu v aplikaci před odesláním. Pokud odpověď ztratíte nebo dostanete
+stav `unknown`, EET už mohla tržbu přijmout. Při opakování pošlete stejná
+`data` a do `params` přidejte `"first_submission": false`. Proxy přidělí
+nové UUID zprávy. Výchozí hodnota `first_submission` je `true`.
+
+## Ostrý provoz
+
+Nastavte `environment = 'production'` a použijte ostrý pokladní certifikát.
+Jedna instance proxy obsluhuje jeden pokladní certifikát v jednom prostředí.
+Konfiguraci a soubory s certifikátem, heslem a tokenem držte mimo repozitář
+a obraz kontejneru.
+
+Výchozí adresa je `127.0.0.1:8787`. Při naslouchání na jiné adrese nastavte
+`token_file` a přístup veďte přes soukromou síť nebo službu, která ukončuje
+HTTPS. Token musí mít alespoň 32 znaků z množiny písmen ASCII, číslic, `-`
+a `_`. Je-li nastavený, přidejte klientům hlavičku `Authorization: Bearer`
+s hodnotou tokenu.
+
+## Vydávání a licence
+
+Projekt používá [EUPL-1.2](LICENSE). Změny před prvním vydáním jsou v části
+`Unreleased` souboru [CHANGELOG.md](CHANGELOG.md). První plánovaná verze je
+`0.1.0`. Pracovní postup pro budoucí vydávání je připravený v
+`.github/workflows/release.yml` a vyžaduje příznak `RELEASE_ENABLED=true`
+a ruční spuštění nad odpovídajícím tagem.
+
+- [Kryptografie a TLS](docs/decisions/0001%20Cryptography%20and%20TLS.md)
+- [API a opakování požadavků](docs/decisions/0002%20API%20and%20Retries.md)
+- [Sestavení a vydávání](docs/decisions/0003%20Builds%20and%20Releases.md)
