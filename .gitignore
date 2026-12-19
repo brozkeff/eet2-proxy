@@ -1,0 +1,9 @@
+/target/
+/dist/
+/config.toml
+/secrets/
+*.p12
+*.pfx
+*.key
+*.password
+*.token

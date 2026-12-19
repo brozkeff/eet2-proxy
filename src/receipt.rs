@@ -1,5 +1,6 @@
 use anyhow::{Context, Result, bail, ensure};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
+use der::oid::ObjectIdentifier;
 use ring::digest::{SHA256, digest};
 use rustls_pki_types::{CertificateDer, UnixTime, pem::PemObject};
 use serde::Serialize;
@@ -80,6 +81,24 @@ pub(crate) fn parse(
     verification: bool,
     playground: bool,
     trust: &ReceiptTrust,
+) -> Result<Receipt> {
+    parse_at(
+        xml,
+        expected_uuid,
+        verification,
+        playground,
+        trust,
+        UnixTime::now(),
+    )
+}
+
+fn parse_at(
+    xml: &str,
+    expected_uuid: Uuid,
+    verification: bool,
+    playground: bool,
+    trust: &ReceiptTrust,
+    now: UnixTime,
 ) -> Result<Receipt> {
     let source = DocumentText::decode(xml.as_bytes()).context("Invalid EET response encoding")?;
     let document = source.parse().context("Invalid EET response XML")?;
@@ -179,7 +198,7 @@ pub(crate) fn parse(
         let pok = attribute(*outcome, "pok")?;
         validate_pok(pok, playground)?;
         let header = header.context("EET acknowledgement lacks a SOAP Header")?;
-        verify_acknowledgement(header, body, playground, trust)?;
+        verify_acknowledgement(header, body, playground, trust, now)?;
         receipt.pok = Some(pok.to_owned());
     } else {
         ensure!(
@@ -377,6 +396,7 @@ fn verify_acknowledgement(
     body: Node<'_, '_>,
     playground: bool,
     trust: &ReceiptTrust,
+    now: UnixTime,
 ) -> Result<()> {
     let [security] = children(header, [(WSSE, "Security")])?;
     let [token, signature] =
@@ -433,7 +453,7 @@ fn verify_acknowledgement(
     let der = CertificateDer::from(decode_base64(token)?);
     let signed_bytes = exclusive_canonical_form(signed_info, canonicalization)?;
     let signature = decode_base64(signature_value)?;
-    verify_signer(&der, &signed_bytes, &signature, playground, trust)
+    verify_signer(&der, &signed_bytes, &signature, playground, trust, now)
 }
 
 fn parse_certificate(der: &[u8]) -> Result<X509Certificate<'_>> {
@@ -463,6 +483,7 @@ fn verify_signer(
     signature: &[u8],
     playground: bool,
     trust: &ReceiptTrust,
+    now: UnixTime,
 ) -> Result<()> {
     let certificate = parse_certificate(der.as_ref())?;
     let expected_cn = if playground {
@@ -521,8 +542,8 @@ fn verify_signer(
             webpki::ALL_VERIFICATION_ALGS,
             &anchors,
             &trust.intermediates,
-            UnixTime::now(),
-            DocumentSigning,
+            now,
+            EetSigning,
             None,
             None,
         )
@@ -536,27 +557,37 @@ fn verify_signer(
         .context("Invalid EET acknowledgement XML signature")
 }
 
-// X.509 Extended Key Usage is optional. When restricted, accept document signing
-// or the universal usage. TLS, email and code signing purposes do not apply here.
-struct DocumentSigning;
+struct EetSigning;
 
-impl webpki::ExtendedKeyUsageValidator for DocumentSigning {
+impl webpki::ExtendedKeyUsageValidator for EetSigning {
     #[allow(deprecated)] // webpki does not expose a constructor for RequiredEkuNotFoundContext.
-    fn validate(&self, mut usages: webpki::KeyPurposeIdIter<'_, '_>) -> Result<(), webpki::Error> {
-        let Some(first) = usages.next() else {
-            return Ok(());
-        };
-        for usage in std::iter::once(first).chain(usages) {
-            if matches!(
-                usage?.to_decoded_oid().as_slice(),
-                [2, 5, 29, 37, 0]
-                    | [1, 3, 6, 1, 5, 5, 7, 3, 36]
-                    | [1, 3, 6, 1, 4, 1, 311, 10, 3, 12]
-            ) {
-                return Ok(());
-            }
+    fn validate(&self, usages: webpki::KeyPurposeIdIter<'_, '_>) -> Result<(), webpki::Error> {
+        const ANY: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.5.29.37.0");
+        const DOCUMENT: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.3.36");
+        const ICA_DOCUMENT: ObjectIdentifier =
+            ObjectIdentifier::new_unwrap("1.3.6.1.4.1.311.10.3.12");
+        const CLIENT: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.3.2");
+        const EMAIL: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.3.4");
+        let mut email = false;
+        let mut client_auth = false;
+        let mut count = 0;
+        let mut document_signing = false;
+        for usage in usages {
+            let usage = usage?;
+            let matches =
+                |oid: &ObjectIdentifier| usage == webpki::KeyPurposeId::new(oid.as_bytes());
+            count += 1;
+            document_signing |= matches(&ANY) || matches(&DOCUMENT) || matches(&ICA_DOCUMENT);
+            client_auth |= matches(&CLIENT);
+            email |= matches(&EMAIL);
         }
-        Err(webpki::Error::RequiredEkuNotFound)
+        // The live EET signer uses this commercial I.CA profile. Its subject,
+        // issuer, EET certificate policy and digital signature usage are required above.
+        if count == 0 || document_signing || (count == 2 && client_auth && email) {
+            Ok(())
+        } else {
+            Err(webpki::Error::RequiredEkuNotFound)
+        }
     }
 }
 
@@ -652,6 +683,31 @@ mod tests {
         ));
         let error = receipt(&xml, false, false).unwrap_err();
         assert!(error.to_string().contains("SOAP Header"));
+    }
+
+    #[test]
+    fn verifies_playground_acknowledgement_and_rejects_altered_pok() {
+        let xml = include_str!("../tests/fixtures/playground-acknowledgement.xml");
+        let source = DocumentText::decode(xml.as_bytes()).unwrap();
+        let document = source.parse().unwrap();
+        let header = document
+            .descendants()
+            .find(|node| node.has_tag_name((EET, "Hlavicka")))
+            .unwrap();
+        let uuid = parse_uuid(header.attribute("uuid_zpravy").unwrap()).unwrap();
+        let date =
+            chrono::DateTime::parse_from_rfc3339(header.attribute("dat_prij").unwrap()).unwrap();
+        let now =
+            UnixTime::since_unix_epoch(std::time::Duration::from_secs(date.timestamp() as u64));
+        let trust = ReceiptTrust::from_pem(crate::RECEIPT_CA).unwrap();
+        let accepted = parse_at(xml, uuid, false, true, &trust, now).unwrap();
+        assert_eq!(accepted.status, "accepted");
+        let changed = xml.replace(
+            accepted.pok.unwrap().as_str(),
+            "123e4567-e89b-42d3-a456-426655440000-ff",
+        );
+        let error = parse_at(&changed, uuid, false, true, &trust, now).unwrap_err();
+        assert!(error.to_string().contains("Body digest mismatch"));
     }
 
     #[test]
