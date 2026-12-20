@@ -1,6 +1,6 @@
 [package]
 name = "eet2-wrapper"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.100"
 license = "EUPL-1.2"
@@ -9,9 +9,9 @@ publish = false
 [dependencies]
 anyhow = "1"
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
-base64 = "0.22"
+base64 = "0.23"
 der = "0.8"
-p12-keystore = { version = "0.3.2", default-features = false, features = ["pbes1"] }
+p12-keystore = { version = "0.4.3", default-features = false, features = ["pbes1"] }
 pkcs12 = "0.2.0-rc.0"
 quick-xml = "0.42"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "stream"] }
@@ -24,7 +24,7 @@ serde_json = "1"
 subtle = "2"
 time = { version = "0.3", features = ["formatting", "macros", "parsing"] }
 tokio = { version = "1", features = ["fs", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
-toml = "0.9"
+toml = "1.2"
 ua-cryptography-xml-c14n = "0.1.6"
 uuid = { version = "1", features = ["serde", "v4"] }
 webpki-roots = "1"
