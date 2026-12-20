@@ -145,8 +145,21 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  smoke-windows:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: eet2-wrapper-x86_64-pc-windows-gnu
+          path: release
+      - name: Run the Windows release binary
+        shell: pwsh
+        run: ./release/eet2-wrapper-x86_64-pc-windows-gnu.exe --help
+
   image:
-    needs: [validate, build]
+    needs: [validate, smoke-windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
