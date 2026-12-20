@@ -181,11 +181,10 @@ požadavku přes JSON-RPC zachovejte původní `params.data` a nastavte
 
 ## Vydávání a licence
 
-Projekt používá [EUPL-1.2](LICENSE). Změny před prvním vydáním jsou v části
-`Unreleased` souboru [CHANGELOG.md](CHANGELOG.md). První plánovaná verze je
-`0.1.0`. Pracovní postup pro budoucí vydávání je připravený v
-`.github/workflows/release.yml` a vyžaduje příznak `RELEASE_ENABLED=true`
-a ruční spuštění nad odpovídajícím tagem.
+Projekt používá [EUPL-1.2](LICENSE). Změny ve verzi `0.1.0` jsou
+v souboru [CHANGELOG.md](CHANGELOG.md). Pracovní postup v
+[release.yml](.github/workflows/release.yml) vyžaduje příznak
+`RELEASE_ENABLED=true` a ruční spuštění nad odpovídajícím tagem.
 
 - [Kryptografie a TLS](docs/decisions/0001%20Cryptography%20and%20TLS.md)
 - [API a opakování požadavků](docs/decisions/0002%20API%20and%20Retries.md)
