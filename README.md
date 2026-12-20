@@ -1,8 +1,26 @@
 # EET 2.0 proxy
 
-Proxy přijímá požadavky přes JSON-RPC, podepisuje zprávy pokladním certifikátem
-a posílá je do EET 2.0. Z aplikace ji můžete volat běžným požadavkem HTTP.
-Formát zpráv a testovací certifikáty zveřejňuje [Finanční správa](https://eet.gov.cz/cs/pro-vyvojare/dokumenty-ke-stazeni).
+EET 2.0 proxy propojuje existující pokladní nebo prodejní aplikaci s českou
+elektronickou evidencí tržeb. Hodí se pro vlastní a starší pokladní systémy,
+menší provozy a vývojáře, kteří už mají evidenci prodeje a potřebují k ní
+doplnit odesílání do EET. Pokud aplikace nebo její integrační skript umí
+odeslat požadavek HTTP, stačí předat údaje o tržbě jako JSON-RPC.
+
+Proxy sestaví zprávu SOAP, podepíše ji pokladním certifikátem a odešle ji
+Finanční správě. Při evidenci tržby ověří podpis potvrzení a vrátí výsledek
+v JSONu, včetně potvrzovacího kódu POK, pokud jej EET přidělila. Cesty
+k certifikátu a souboru s heslem se nastavují v konfiguraci proxy.
+
+Evidence dokladů i rozhodnutí o opakování požadavku zůstávají v pokladní
+aplikaci. Ta uloží tržbu před odesláním a výsledek přiřadí k původnímu
+dokladu. Pokud se výsledek ztratí nebo proxy vrátí stav `unknown`, aplikace
+může [opakovat odeslání se stejnými údaji](#volání-z-aplikace).
+
+Proxy běží jako samostatný proces na počítači s pokladnou nebo na serveru
+v privátní síti. Každá instance používá jeden pokladní certifikát a jedno
+prostředí EET. Pro první integraci použijte [Playground](#první-ověření-v-playgroundu).
+Formát zpráv a testovací certifikáty zveřejňuje
+[Finanční správa](https://eet.gov.cz/cs/pro-vyvojare/dokumenty-ke-stazeni).
 
 ## Sestavení na Macu
 
