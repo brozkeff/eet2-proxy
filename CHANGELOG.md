@@ -12,6 +12,9 @@ Vydání číslujeme podle [SemVer](https://semver.org/lang/cs/).
 - Soubor `token_file` podporuje více současně platných tokenů a jejich
   výměnu nebo odvolání bez restartu.
 - Pomocný klient přijímá vlastní soubor s tokenem přes `--token-file`.
+- Přidány příklady nasazení s Apache a HTTPS, služby pro systemd a SysV init
+  a návod pro Debian, Ubuntu a Linux Mint.
+  [Rozhodnutí o vzdáleném přístupu](docs/decisions/0005%20Remote%20Access.md).
 
 ### Změněno
 

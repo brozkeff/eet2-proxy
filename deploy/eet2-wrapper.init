@@ -1,0 +1,32 @@
+#!/bin/sh
+### BEGIN INIT INFO
+# Provides:          eet2-wrapper
+# Required-Start:    $remote_fs $network
+# Required-Stop:     $remote_fs $network
+# Default-Start:     2 3 4 5
+# Default-Stop:      0 1 6
+# Short-Description: EET 2.0 proxy
+### END INIT INFO
+set -e
+DAEMON=/usr/local/bin/eet2-wrapper
+PIDFILE=/run/eet2-wrapper.pid
+USER=eet2-wrapper
+. /lib/lsb/init-functions
+case "$1" in
+  start)
+    log_daemon_msg 'Starting EET proxy' 'eet2-wrapper'
+    start-stop-daemon --start --quiet --oknodo --background --make-pidfile \
+      --pidfile "$PIDFILE" --user "$USER" --chuid "$USER" --exec "$DAEMON" \
+      -- serve --config /etc/eet2-wrapper/config.toml --behind-proxy
+    log_end_msg $?
+    ;;
+  stop)
+    log_daemon_msg 'Stopping EET proxy' 'eet2-wrapper'
+    start-stop-daemon --stop --quiet --oknodo --retry INT/30/KILL/5 --remove-pidfile \
+      --pidfile "$PIDFILE" --user "$USER" --exec "$DAEMON"
+    log_end_msg $?
+    ;;
+  restart|force-reload) "$0" stop; "$0" start ;;
+  status) status_of_proc -p "$PIDFILE" "$DAEMON" eet2-wrapper ;;
+  *) echo "Usage: $0 {start|stop|restart|force-reload|status}" >&2; exit 2 ;;
+esac

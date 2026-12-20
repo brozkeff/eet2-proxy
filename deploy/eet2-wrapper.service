@@ -1,0 +1,19 @@
+[Unit]
+Description=EET 2.0 proxy
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=eet2-wrapper
+Group=eet2-wrapper
+ExecStart=/usr/local/bin/eet2-wrapper serve --config /etc/eet2-wrapper/config.toml --behind-proxy
+KillSignal=SIGINT
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

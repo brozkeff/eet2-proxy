@@ -144,11 +144,12 @@ Jedna instance proxy obsluhuje jeden pokladní certifikát v jednom prostředí.
 Konfiguraci a soubory s certifikátem, heslem a tokenem držte mimo repozitář
 a obraz kontejneru.
 
-Výchozí adresa je `127.0.0.1:8787`. Při naslouchání na jiné adrese nastavte
-`token_file` a přístup veďte přes soukromou síť nebo službu, která ukončuje
-HTTPS. Token musí mít alespoň 32 znaků z množiny písmen ASCII, číslic, `-`
-a `_`. Je-li nastavený, přidejte klientům hlavičku `Authorization: Bearer`
-s hodnotou tokenu.
+Výchozí adresa je `127.0.0.1:8787`. Pro přístup z jiného počítače
+použijte HTTPS přes Apache a spusťte proxy s volbou `--behind-proxy`.
+Tento režim vyžaduje místní posluchač a soubor `token_file`. Klienti
+posílají hlavičku `Authorization: Bearer` s jedním platným tokenem.
+[Návod pro nasazení](docs/deployment.md) popisuje služby pro systemd a SysV,
+nastavení Apache, omezení podle IP adres a výměnu tokenů bez restartu.
 
 ### Ověření a odeslání z příkazové řádky
 
@@ -207,4 +208,5 @@ v souboru [CHANGELOG.md](CHANGELOG.md). Pracovní postup v
 - [Kryptografie a TLS](docs/decisions/0001%20Cryptography%20and%20TLS.md)
 - [API a opakování požadavků](docs/decisions/0002%20API%20and%20Retries.md)
 - [Sestavení a vydávání](docs/decisions/0003%20Builds%20and%20Releases.md)
+- [Vzdálený přístup přes Apache](docs/decisions/0005%20Remote%20Access.md)
 - [Pomocné klientské skripty](docs/decisions/0004%20Helper%20Clients.md)
