@@ -297,6 +297,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     parser.add_argument("--url", help="Override the proxy address.")
+    parser.add_argument(
+        "--token-file",
+        type=Path,
+        help="Override the file containing the client's bearer token.",
+    )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
         "--amount",
@@ -321,12 +326,21 @@ def main() -> int:
         config = args.config.expanduser()
         with config.open("rb") as file:
             settings = tomllib.load(file)
-        token = settings.get("token_file")
+        token_path = args.token_file
+        if token_path is None and (configured := settings.get("token_file")):
+            token_path = config_path(config, configured)
+        token = (
+            token_path.expanduser().read_text(encoding="utf-8").removesuffix("\n")
+            if token_path
+            else ""
+        )
+        if token_path and not re.fullmatch(r"[A-Za-z0-9_-]{32,512}", token):
+            raise ValueError(
+                "Use --token-file with a file containing exactly one bearer token."
+            )
         proxy = Proxy(
             args.url or local_url(settings.get("listen", "127.0.0.1:8787")),
-            config_path(config, token).read_text(encoding="utf-8").removesuffix("\n")
-            if token
-            else "",
+            token,
             settings.get("environment", "playground"),
         )
         info = proxy.probe()

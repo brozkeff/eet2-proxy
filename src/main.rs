@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod access;
 mod receipt;
 mod rpc;
 mod sale;
@@ -15,6 +16,7 @@ use anyhow::{Context, Result, ensure};
 use axum::{
     Router,
     extract::DefaultBodyLimit,
+    middleware,
     routing::{get, post},
 };
 use rustls::{ClientConfig, RootCertStore, crypto::ring::cipher_suite};
@@ -62,6 +64,7 @@ struct Config {
     pkcs12_path: PathBuf,
     password_file: PathBuf,
     token_file: Option<PathBuf>,
+    allowed_ips: Option<Vec<String>>,
     #[serde(rename = "client")]
     _client: Option<toml::Table>,
 }
@@ -148,7 +151,7 @@ async fn run() -> Result<()> {
     }
 
     if command.is_none() || command.as_deref() == Some("--help".as_ref()) {
-        println!("eet2-wrapper serve --config PATH\neet2-wrapper --version");
+        println!("eet2-wrapper serve --config PATH [--behind-proxy]\neet2-wrapper --version");
         return Ok(());
     }
 
@@ -161,32 +164,25 @@ async fn run() -> Result<()> {
         "expected --config PATH"
     );
     let path = PathBuf::from(args.next().context("missing config file path")?);
+    let behind_proxy = match args.next() {
+        None => false,
+        Some(flag) if flag == "--behind-proxy" => true,
+        Some(_) => anyhow::bail!("expected --behind-proxy or end of arguments"),
+    };
     ensure!(args.next().is_none(), "unexpected extra argument");
     let base = path.parent().context("expected a config file path")?;
     let config: Config = toml::from_str(&read_text(&path, 16 * 1024)?)
         .map_err(|_| anyhow::anyhow!("invalid TOML configuration"))?;
-    run_server(config, base).await
+    run_server(config, base, behind_proxy).await
 }
 
-async fn run_server(config: Config, base: &Path) -> Result<()> {
-    let token = config
-        .token_file
-        .map(|path| read_text(&base.join(path), 512))
-        .transpose()?
-        .map(|text| Zeroizing::new(line_without_ending(&text).to_owned()));
-    ensure!(
-        config.listen.ip().is_loopback() || token.is_some(),
-        "a non-loopback listener requires token_file"
-    );
-    if let Some(token) = &token {
-        ensure!(
-            token.len() >= 32
-                && token
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_')),
-            "token must contain at least 32 URL-safe characters"
-        );
-    }
+async fn run_server(config: Config, base: &Path, behind_proxy: bool) -> Result<()> {
+    let access = access::Access::configure(
+        config.listen,
+        behind_proxy,
+        config.token_file.map(|path| base.join(path)),
+        config.allowed_ips,
+    )?;
 
     let signer = {
         let archive = read_file(&base.join(config.pkcs12_path), 1024 * 1024)?;
@@ -201,7 +197,6 @@ async fn run_server(config: Config, base: &Path) -> Result<()> {
         environment: config.environment,
         signer,
         trust: receipt::ReceiptTrust::from_pem(RECEIPT_CA)?,
-        token,
         client: https_client()?,
         requests: Semaphore::new(16),
     });
@@ -211,27 +206,30 @@ async fn run_server(config: Config, base: &Path) -> Result<()> {
         .context("could not bind listener")?;
     eprintln!("eet2-wrapper listening on {}", listener.local_addr()?);
     let environment = config.environment;
-    axum::serve(
-        listener,
-        Router::new()
-            .route("/healthz", get(|| async { "ok" }))
-            .route(
-                "/info",
-                get(move || async move {
-                    axum::Json(serde_json::json!({
-                        "name": "eet2-wrapper",
-                        "version": version(),
-                        "environment": environment,
-                    }))
-                }),
-            )
-            .route("/rpc", post(rpc::handle))
-            .layer(DefaultBodyLimit::max(16 * 1024))
-            .with_state(state),
-    )
-    .with_graceful_shutdown(async {
-        let _ = tokio::signal::ctrl_c().await;
-    })
-    .await?;
+    let app = Router::new()
+        .route("/healthz", get(|| async { "ok" }))
+        .route(
+            "/info",
+            get(move || async move {
+                axum::Json(serde_json::json!({
+                    "name": "eet2-wrapper",
+                    "version": version(),
+                    "environment": environment,
+                }))
+            }),
+        )
+        .route("/rpc", post(rpc::handle))
+        .layer(DefaultBodyLimit::max(16 * 1024))
+        .with_state(state);
+    let app = if let Some(access) = access {
+        app.route_layer(middleware::from_fn_with_state(access, access::enforce))
+    } else {
+        app
+    };
+    axum::serve(listener, app)
+        .with_graceful_shutdown(async {
+            let _ = tokio::signal::ctrl_c().await;
+        })
+        .await?;
     Ok(())
 }

@@ -9,11 +9,9 @@ use axum::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
-use subtle::ConstantTimeEq;
 use time::{OffsetDateTime, macros::format_description};
 use tokio::sync::Semaphore;
 use uuid::Uuid;
-use zeroize::Zeroizing;
 
 use crate::{Environment, receipt, sale, signing};
 
@@ -21,7 +19,6 @@ pub(crate) struct State {
     pub environment: Environment,
     pub signer: signing::Signer,
     pub trust: receipt::ReceiptTrust,
-    pub token: Option<Zeroizing<String>>,
     pub client: reqwest::Client,
     pub requests: Semaphore,
 }
@@ -51,34 +48,11 @@ fn result(id: Value, data: Value) -> Response {
     Json(json!({"jsonrpc":"2.0","id":id,"result":data})).into_response()
 }
 
-fn authorized(headers: &HeaderMap, token: Option<&str>) -> bool {
-    let Some(token) = token else {
-        return true;
-    };
-    let Some(value) = headers
-        .get(header::AUTHORIZATION)
-        .and_then(|value| value.to_str().ok())
-    else {
-        return false;
-    };
-    let Some((scheme, value)) = value.split_once(' ') else {
-        return false;
-    };
-    scheme.eq_ignore_ascii_case("bearer") && bool::from(token.as_bytes().ct_eq(value.as_bytes()))
-}
-
 pub(crate) async fn handle(
     AxumState(state): AxumState<Arc<State>>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    if !authorized(&headers, state.token.as_ref().map(|token| token.as_str())) {
-        return (
-            StatusCode::UNAUTHORIZED,
-            [(header::WWW_AUTHENTICATE, "Bearer")],
-        )
-            .into_response();
-    }
     if !headers
         .get(header::CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
@@ -243,16 +217,6 @@ fn delivery(uuid: Uuid, status: &str, reason: &str, transaction_id: Option<&str>
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn checks_optional_bearer_token() {
-        let mut headers = HeaderMap::new();
-        assert!(authorized(&headers, None));
-        assert!(!authorized(&headers, Some("secret")));
-        headers.insert(header::AUTHORIZATION, "bearer secret".parse().unwrap());
-        assert!(authorized(&headers, Some("secret")));
-        assert!(!authorized(&headers, Some("different")));
-    }
 
     #[tokio::test]
     async fn timeout_after_dispatch_has_unknown_outcome() {

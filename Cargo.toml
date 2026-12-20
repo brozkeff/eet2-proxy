@@ -11,6 +11,7 @@ anyhow = "1"
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
 base64 = "0.23"
 der = "0.8"
+ipnet = "2"
 p12-keystore = { version = "0.4.3", default-features = false, features = ["pbes1"] }
 pkcs12 = "0.2.0-rc.0"
 quick-xml = "0.42"

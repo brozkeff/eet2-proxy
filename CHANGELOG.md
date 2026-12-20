@@ -5,6 +5,18 @@ Vydání číslujeme podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Přidáno
+
+- Režim `--behind-proxy` vyžaduje místní posluchač a bearer token. Volitelný
+  seznam `allowed_ips` kontroluje adresu klienta předanou reverzní proxy.
+- Soubor `token_file` podporuje více současně platných tokenů a jejich
+  výměnu nebo odvolání bez restartu.
+- Pomocný klient přijímá vlastní soubor s tokenem přes `--token-file`.
+
+### Změněno
+
+- Při nastaveném `token_file` vyžadují bearer token i `/healthz` a `/info`.
+
 ## [0.1.1] - 2026-12-20
 
 ### Změněno

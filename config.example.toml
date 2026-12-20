@@ -2,5 +2,8 @@ environment = 'playground'
 listen = '127.0.0.1:8787'
 pkcs12_path = 'secrets/eet-certificate.p12'
 password_file = 'secrets/eet-password'
-# Při naslouchání mimo loopback je soubor s tokenem povinný.
+# Pro --behind-proxy je povinná adresa loopback a soubor s tokeny.
+# Každý token uveďte na samostatném řádku.
 # token_file = 'secrets/eet-token'
+# Režim --behind-proxy může omezit klienty podle adres a rozsahů.
+# allowed_ips = ['192.0.2.0/24', '2001:db8::1']
