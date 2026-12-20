@@ -2,6 +2,7 @@
 /dist/
 /config.toml
 /secrets/
+/scripts/__pycache__/
 *.p12
 *.pfx
 *.key

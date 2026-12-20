@@ -18,13 +18,13 @@ use axum::{
     routing::{get, post},
 };
 use rustls::{ClientConfig, RootCertStore, crypto::ring::cipher_suite};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use tokio::{net::TcpListener, sync::Semaphore};
 use zeroize::Zeroizing;
 
 const RECEIPT_CA: &str = include_str!("../certs/receipt-ca.pem");
 
-#[derive(Clone, Copy, Default, Deserialize)]
+#[derive(Clone, Copy, Default, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 enum Environment {
     #[default]
@@ -62,6 +62,15 @@ struct Config {
     pkcs12_path: PathBuf,
     password_file: PathBuf,
     token_file: Option<PathBuf>,
+    #[serde(rename = "client")]
+    _client: Option<toml::Table>,
+}
+
+fn version() -> &'static str {
+    match env!("CARGO_PKG_VERSION") {
+        "0.0.0" => "dev",
+        version => version,
+    }
 }
 
 fn default_listen() -> SocketAddr {
@@ -134,11 +143,7 @@ async fn run() -> Result<()> {
     let mut args = std::env::args_os().skip(1);
     let command = args.next();
     if command.as_deref() == Some("--version".as_ref()) && args.next().is_none() {
-        let version = env!("CARGO_PKG_VERSION");
-        println!(
-            "eet2-wrapper {}",
-            if version == "0.0.0" { "dev" } else { version }
-        );
+        println!("eet2-wrapper {}", version());
         return Ok(());
     }
 
@@ -205,10 +210,21 @@ async fn run_server(config: Config, base: &Path) -> Result<()> {
         .await
         .context("could not bind listener")?;
     eprintln!("eet2-wrapper listening on {}", listener.local_addr()?);
+    let environment = config.environment;
     axum::serve(
         listener,
         Router::new()
             .route("/healthz", get(|| async { "ok" }))
+            .route(
+                "/info",
+                get(move || async move {
+                    axum::Json(serde_json::json!({
+                        "name": "eet2-wrapper",
+                        "version": version(),
+                        "environment": environment,
+                    }))
+                }),
+            )
             .route("/rpc", post(rpc::handle))
             .layer(DefaultBodyLimit::max(16 * 1024))
             .with_state(state),

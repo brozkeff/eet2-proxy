@@ -132,6 +132,53 @@ HTTPS. Token musí mít alespoň 32 znaků z množiny písmen ASCII, číslic, `
 a `_`. Je-li nastavený, přidejte klientům hlavičku `Authorization: Bearer`
 s hodnotou tokenu.
 
+### Ověření a odeslání z příkazové řádky
+
+Pomocné skripty spouštějte z kořene repozitáře přes `uv`. Výchozí
+konfigurace je `~/.config/eet2-wrapper/production/config.toml`. Jinou
+cestu nastavíte u obou skriptů pomocí `--config`. V konfiguraci nastavte
+`environment = 'production'`, `pkcs12_path` na soubor pokladního
+certifikátu a `password_file` na místní soubor s heslem. Adresář
+chraňte oprávněními `700`, soubory oprávněními `600`.
+
+```sh
+uv run scripts/eet_setup.py
+uv run scripts/eet_client.py --info
+uv run scripts/eet_client.py --amount 0.01
+```
+
+První příkaz přečte EIČ z certifikátu a vyžádá si číslo evidenční
+jednotky z DIS+. Číslo můžete předat jako `--unit ČÍSLO`. Obě hodnoty
+uloží do tabulky `[client]` ve stejné konfiguraci. Cestu k certifikátu
+a souboru s heslem můžete změnit volbami `--cert` a `--password-file`.
+Pokud uvedete obě cesty, skript může také založit novou konfiguraci
+pro produkci.
+
+Druhý příkaz ověří spojení se spuštěnou proxy. Třetí pošle částku
+0,01 Kč do EET v ověřovacím režimu (`eet.verify`). **Samotné
+`--amount` tržbu nezaeviduje.** Úspěšná odpověď obsahuje
+`status: "verified"`, `eet_code: 0` a `pok: null`.
+
+Spuštěním bez parametrů otevřete interaktivní terminálové rozhraní.
+Volba `--gui` otevře okno v Pythonu s Tkinterem. V obou rozhraních
+volba Verify ověřuje a volba Submit eviduje tržbu.
+
+Přidáním `--submit` přepnete na evidenci tržby (`eet.submit`).
+Následující dvojici příkazů jsme ověřili v produkčním prostředí při
+zkušebním provozu v prosinci 2026. Druhý příkaz spusťte až po
+odpovědi `accepted` s POK. EET storno zaeviduje jako samostatný
+záporný doklad s vlastním POK.
+
+```sh
+uv run scripts/eet_client.py --amount 0.01 --submit
+uv run scripts/eet_client.py --amount=-0.01 --submit
+```
+
+Při stavu `unknown` si uložte výpis odeslaného požadavku. Každé
+další spuštění klienta vytváří nový čas dokladu. Při opakování
+požadavku přes JSON-RPC zachovejte původní `params.data` a nastavte
+`params.first_submission` na `false`.
+
 ## Vydávání a licence
 
 Projekt používá [EUPL-1.2](LICENSE). Změny před prvním vydáním jsou v části
@@ -143,3 +190,4 @@ a ruční spuštění nad odpovídajícím tagem.
 - [Kryptografie a TLS](docs/decisions/0001%20Cryptography%20and%20TLS.md)
 - [API a opakování požadavků](docs/decisions/0002%20API%20and%20Retries.md)
 - [Sestavení a vydávání](docs/decisions/0003%20Builds%20and%20Releases.md)
+- [Pomocné klientské skripty](docs/decisions/0004%20Helper%20Clients.md)
