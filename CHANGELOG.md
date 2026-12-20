@@ -5,6 +5,8 @@ Vydání číslujeme podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-20
+
 ### Přidáno
 
 - Režim `--behind-proxy` vyžaduje místní posluchač a bearer token. Volitelný
@@ -19,6 +21,9 @@ Vydání číslujeme podle [SemVer](https://semver.org/lang/cs/).
 ### Změněno
 
 - Při nastaveném `token_file` vyžadují bearer token i `/healthz` a `/info`.
+- Běžná CI spouští kontroly pouze na Ubuntu. Sestavení pro všechny platformy
+  probíhají při ručním vydání a binární soubor pro Windows se před zveřejněním
+  spustí na Windows.
 
 ## [0.1.1] - 2026-12-20
 
