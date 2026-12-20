@@ -119,11 +119,6 @@ stav `unknown`, EET už mohla tržbu přijmout. Při opakování pošlete stejn�
 `data` a do `params` přidejte `"first_submission": false`. Proxy přidělí
 nové UUID zprávy. Výchozí hodnota `first_submission` je `true`.
 
-## ORO POS
-
-[Plán integrace ORO POS](docs/oropos-integration.md) popisuje připojení
-proxy k databázi PostgreSQL a ověření platebních událostí před nasazením.
-
 ## Ostrý provoz
 
 Nastavte `environment = 'production'` a použijte ostrý pokladní certifikát.

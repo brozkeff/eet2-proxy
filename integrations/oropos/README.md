@@ -1,13 +1,15 @@
-# ORO POS integration plan
+# ORO POS EET integration
+
+The integration is in planning. The read-only discovery script is available now. The worker and outbox migration are planned. See [VERSION](VERSION), [CHANGELOG.md](CHANGELOG.md), and [DEPENDENCIES.md](DEPENDENCIES.md) for integration-specific release and dependency information.
 
 Run the existing EET proxy and a separate Rust worker on the PostgreSQL Debian VM. ORO POS commits payments independently. One task in the worker polls committed payment records. A second task submits queued sales to the local proxy and handles replies and retries. The tasks also run independently of each other, so an EET timeout cannot delay payment capture.
 
 ## Discovery and decisions
 
-From the repository root, run the catalog discovery script with a read-only role against a representative database.
+From this directory, run the catalog discovery script with a read-only role against a representative database.
 
 ```sh
-psql -X -v ON_ERROR_STOP=1 -d "$OROPOS_DB" -f integrations/oropos/discover.sql
+psql -X -v ON_ERROR_STOP=1 -d "$OROPOS_DB" -f discover.sql
 ```
 
 Record the ORO POS and PostgreSQL versions. Compare rows before and after each payment scenario on a staging installation. Check whether a committed transaction row records each eligible payment, and whether `PAID` or `CLOSED` can change for a reason other than receipt of payment. Cover partial payments, mixed tenders, voids, refunds and corrections. Record which rows supply the payment time, register, amount and stable event ID. Confirm what happens on reopen, split, merge and terminal transfer.
