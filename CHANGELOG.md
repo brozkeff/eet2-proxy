@@ -5,6 +5,14 @@ Vydání číslujeme podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-20
+
+### Změněno
+
+- Aktualizován import pokladních certifikátů na `p12-keystore` 0.4.3.
+- Aktualizován parser konfigurace na `toml` 1.2.3.
+- Sjednocena závislost na `base64` ve verzi 0.23.1.
+
 ## [0.1.0]
 
 ### Přidáno

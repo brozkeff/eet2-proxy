@@ -199,7 +199,7 @@ požadavku přes JSON-RPC zachovejte původní `params.data` a nastavte
 
 ## Vydávání a licence
 
-Projekt používá [EUPL-1.2](LICENSE). Změny ve verzi `0.1.0` jsou
+Projekt používá [EUPL-1.2](LICENSE). Změny v jednotlivých vydáních jsou
 v souboru [CHANGELOG.md](CHANGELOG.md). Pracovní postup v
 [release.yml](.github/workflows/release.yml) vyžaduje příznak
 `RELEASE_ENABLED=true` a ruční spuštění nad odpovídajícím tagem.
