@@ -7,10 +7,10 @@ use axum::{
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
 };
-use chrono::{SecondsFormat, Utc};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use subtle::ConstantTimeEq;
+use time::{OffsetDateTime, macros::format_description};
 use tokio::sync::Semaphore;
 use uuid::Uuid;
 use zeroize::Zeroizing;
@@ -135,9 +135,12 @@ pub(crate) async fn handle(
     };
 
     let uuid = Uuid::new_v4();
-    let sent_at = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true);
-    let envelope = params
-        .xml(uuid, &sent_at, verify)
+    let envelope = OffsetDateTime::now_utc()
+        .format(format_description!(
+            "[year]-[month]-[day]T[hour]:[minute]:[second]Z"
+        ))
+        .map_err(anyhow::Error::from)
+        .and_then(|sent_at| params.xml(uuid, &sent_at, verify))
         .and_then(|xml| state.signer.envelope(&xml, uuid));
     let Ok(envelope) = envelope else {
         return error(

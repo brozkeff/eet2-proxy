@@ -1,10 +1,10 @@
 use anyhow::{Result, ensure};
-use chrono::DateTime;
 use quick_xml::{
     Writer,
     events::{BytesEnd, BytesStart, Event},
 };
 use serde::Deserialize;
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use uuid::Uuid;
 
 pub(crate) const NS: &str = "http://fs.gov.cz/eet/schema/v4";
@@ -75,7 +75,7 @@ fn valid_timestamp(text: &str) -> bool {
     let has_offset = offset == b"Z"
         || matches!(offset, [b'+' | b'-', h1, h2, b':', m1, m2]
             if [h1, h2, m1, m2].into_iter().all(u8::is_ascii_digit));
-    has_offset && clock[10] == b'T' && DateTime::parse_from_rfc3339(text).is_ok()
+    has_offset && clock[10] == b'T' && OffsetDateTime::parse(text, &Rfc3339).is_ok()
 }
 
 impl Params {

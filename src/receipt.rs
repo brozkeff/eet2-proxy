@@ -695,10 +695,14 @@ mod tests {
             .find(|node| node.has_tag_name((EET, "Hlavicka")))
             .unwrap();
         let uuid = parse_uuid(header.attribute("uuid_zpravy").unwrap()).unwrap();
-        let date =
-            chrono::DateTime::parse_from_rfc3339(header.attribute("dat_prij").unwrap()).unwrap();
-        let now =
-            UnixTime::since_unix_epoch(std::time::Duration::from_secs(date.timestamp() as u64));
+        let date = time::OffsetDateTime::parse(
+            header.attribute("dat_prij").unwrap(),
+            &time::format_description::well_known::Rfc3339,
+        )
+        .unwrap();
+        let now = UnixTime::since_unix_epoch(std::time::Duration::from_secs(
+            date.unix_timestamp().try_into().unwrap(),
+        ));
         let trust = ReceiptTrust::from_pem(crate::RECEIPT_CA).unwrap();
         let accepted = parse_at(xml, uuid, false, true, &trust, now).unwrap();
         assert_eq!(accepted.status, "accepted");

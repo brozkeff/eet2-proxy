@@ -10,11 +10,10 @@ publish = false
 anyhow = "1"
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
 base64 = "0.22"
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
 der = "0.8"
 p12-keystore = { version = "0.3.2", default-features = false, features = ["pbes1"] }
 pkcs12 = "0.2.0-rc.0"
-quick-xml = "0.39"
+quick-xml = "0.42"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "stream"] }
 ring = "0.17"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
@@ -23,6 +22,7 @@ rustls-webpki = { version = "0.103", default-features = false, features = ["ring
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 subtle = "2"
+time = { version = "0.3", features = ["formatting", "macros", "parsing"] }
 tokio = { version = "1", features = ["fs", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 toml = "0.9"
 ua-cryptography-xml-c14n = "0.1.6"
