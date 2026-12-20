@@ -1,6 +1,6 @@
 # ORO POS integration plan
 
-This plan targets PostgreSQL and the existing EET proxy on the same Debian VM. The Rust watcher connects to PostgreSQL and to the proxy over loopback. Implementation and production deployment require validation against the installed ORO POS version.
+Run the existing EET proxy and a separate Rust worker on the PostgreSQL Debian VM. ORO POS commits payments independently. One task in the worker polls committed payment records. A second task submits queued sales to the local proxy and handles replies and retries. The tasks also run independently of each other, so an EET timeout cannot delay payment capture.
 
 ## Discovery and decisions
 
@@ -12,23 +12,23 @@ psql -X -v ON_ERROR_STOP=1 -d "$OROPOS_DB" -f integrations/oropos/discover.sql
 
 Record the ORO POS and PostgreSQL versions. Compare rows before and after each payment scenario on a staging installation. Check whether a committed transaction row records each eligible payment, and whether `PAID` or `CLOSED` can change for a reason other than receipt of payment. Cover partial payments, mixed tenders, voids, refunds and corrections. Record which rows supply the payment time, register, amount and stable event ID. Confirm what happens on reopen, split, merge and terminal transfer.
 
-Before production, measure the time between payment and submission on the installed version and review the design against the applicable EET timing rules. Include split tender, worker interruption and the five-second polling fallback. Finanční správa also says that receipts do not need to include POK. Reports can read it from the custom schema; verify how the installed ORO POS version can display external data if an in-POS report is required. [Submission timing](https://eet.gov.cz/cs/zacinam-s-eet/prakticke-informace) · [Readiness at payment](https://eet.gov.cz/cs/zacinam-s-eet/nastaveni-pred-zahajenim-evidence-trzeb) · [Receipt guidance](https://eet.gov.cz/cs/zacinam-s-eet/evidence-trzeb-v-praxi)
+Before production, measure the time between payment and submission with the five-second poll and under load, including split tender and worker interruptions. Check the post-commit design against the applicable EET timing rules. Reports can read POK from the custom schema. Finanční správa says that receipts do not need to include POK. [Submission timing](https://eet.gov.cz/cs/zacinam-s-eet/prakticke-informace) · [Readiness at payment](https://eet.gov.cz/cs/zacinam-s-eet/nastaveni-pred-zahajenim-evidence-trzeb) · [Receipt guidance](https://eet.gov.cz/cs/zacinam-s-eet/evidence-trzeb-v-praxi)
 
 ## Capture and storage
 
-Create `eet_integration.eet_outbox` in the same database. Store the source identity and a minimal payment snapshot, with a unique key per verified business event. Use a separate owner for deployment and grant the watcher only the source reads and custom-schema writes it needs. Keep vendor table definitions and ticket properties free of integration columns, foreign keys and POK writes.
+Create `eet_integration.eet_outbox` with a separate owner. The capture task uses ordinary read-only `SELECT` queries against vendor tables and enqueues rows only in the custom schema. Grant the sender access only to the custom schema. The integration needs no vendor triggers, table changes, foreign keys to vendor tables, or ticket property writes.
 
-Once the source transition is verified, a lightweight `AFTER` trigger can insert the snapshot with `ON CONFLICT DO NOTHING`. Use only the captured row values, perform no network calls, and let the insert roll back with the POS transaction. If a separate lookup is necessary to reconstruct the payment, verify that it cannot change the event before submitting. `NOTIFY eet_queue` with an empty payload can reduce dispatch latency, but a full notification queue can fail the issuing transaction at commit. Enable trigger notifications only if testing and the operator accept that behavior. If capture is performed by a separate integration transaction, issue the notification there when a separate sender is listening. [PostgreSQL NOTIFY](https://www.postgresql.org/docs/18/sql-notify.html)
+Poll every five seconds initially. Fetch a bounded batch of committed, eligible payments in a short read-only transaction. End that transaction before writing the batch to the outbox. Store a stable source event ID and the exact mapped sale data. Use a unique key and `ON CONFLICT DO NOTHING` to make repeated capture safe. Advance any capture checkpoint only after durable enqueue.
 
-The trigger adds synchronous I/O and a dependency on the custom schema. Creating it acquires a lock that conflicts with POS writes. Use a maintenance window and a short `lock_timeout` for installation and removal. If POS commits must succeed independently of the integration, poll the source instead. Verify that source events are durable and immutable. Use an overlapping scan with deduplication and a catch-up window sized for outages and late commits, or rescan all eligible retained events if that is cheap enough. A sequence high-water mark by itself can miss late commits. Pause capture during vendor upgrades because even read-only queries can contend with DDL. [PostgreSQL lock modes](https://www.postgresql.org/docs/18/explicit-locking.html) · [OROCUBE database guidance](https://pos.orocube.com/helpdesk/floreant-pos-database/)
+Verify that source events are durable and immutable. Rescan eligible retained events if that is cheap enough. Otherwise use overlapping scans and deduplication, with catch-up sized for outages and late commits. A sequence high-water mark by itself can miss late commits. Use short lock and statement timeouts and verify query plans against existing indexes. Pause capture during vendor upgrades because reads can contend with DDL. Test the polling load and limit worker resource use on the shared VM. [PostgreSQL lock modes](https://www.postgresql.org/docs/18/explicit-locking.html)
 
-Store the immutable mapped request data, state, claim token and lease expiry, attempt and response metadata, and POK in the same outbox. Keep credentials outside the repository and restrict access to the database, services and logs.
+Store the delivery state, next attempt time, claim token, lease expiry, attempt count, last outcome, and POK in the outbox. Keep credentials outside the repository and restrict access to the database, services and logs.
 
-## Watcher and delivery
+## Delivery and retries
 
-Run the watcher and proxy as separate systemd services on the PostgreSQL VM. Start with one Rust watcher. If capture emits notifications, commit `LISTEN eet_queue` on a dedicated connection before scanning pending work. Rescan on notifications, every five seconds and after reconnect. Without a notification producer, use the same five-second poll. [PostgreSQL LISTEN](https://www.postgresql.org/docs/16/sql-listen.html)
+Run the worker and proxy as separate systemd services. The sender checks the outbox after enqueue, on startup and at the next retry or idle poll. A proxy failure leaves queued sales in PostgreSQL while the capture task continues to poll.
 
-Claim a due outbox row with `FOR UPDATE SKIP LOCKED` in a short transaction. Persist the exact request data, a dispatching state, a lease and a unique claim token before committing. Release database locks before the HTTP call. Bound the HTTP deadline and give the lease enough time for the request and result write. Every result update must match the claim token and state. When a dispatch lease expires, move the row to reconciliation because the previous worker may have submitted it. A claim token cannot cancel an HTTP request that has already started.
+Claim a due outbox row with `FOR UPDATE SKIP LOCKED` in a short transaction. Record the attempt, set the state to `dispatching`, and commit the lease and claim token before the HTTP call. Set the sender's HTTP deadline above the proxy's upstream timeout and the lease above the sender's deadline with time for the result write. Match the claim token and state when saving the result. If the lease expires, recover that row as a potentially sent sale and schedule a repeat.
 
 POST JSON-RPC method `eet.submit` to `http://127.0.0.1:8787/rpc` with `Content-Type: application/json`, a string or integer request ID, and the bearer token if configured. Keep the signing certificate with the proxy. Use `eet.verify` for verification. The proposed `params.data` mapping needs confirmation on the installed ORO POS version.
 
@@ -41,24 +41,26 @@ POST JSON-RPC method `eet.submit` to `http://127.0.0.1:8787/rpc` with `Content-T
 | `dat_trzby` | Actual payment timestamp, with seconds and explicit offset |
 | `celk_trzba` | Eligible CZK amount in a two-decimal string. Validate rounding and refund sign on the source values. |
 
-- Complete an `accepted` sale with a nonempty `pok` in the same update that stores the response metadata. Store `message_uuid`, EET code and diagnostic identifiers when available.
-- Surface `rejected` and permanent request errors to the operator. Reserve `verified` for `eet.verify`.
-- Retry known transient pre-dispatch failures with backoff, such as proxy busy or `not_sent`. Treat a lost or malformed result, `unknown`, or an interrupted dispatch as ambiguous. Alert the operator promptly and follow an approved reconciliation and resubmission procedure. For an approved repeat, preserve `data` and set `first_submission` to `false`. The proxy generates a new message UUID. Record each attempt and resolution.
+| Outcome | Outbox action |
+| --- | --- |
+| `accepted` with a nonempty `pok` | Save POK and available response identifiers in the same update that marks the row complete. |
+| Timeout, lost or malformed reply, `unknown`, or expired dispatch lease | Record the outcome and schedule an automatic repeat with `params.first_submission: false`. Send exactly the same `params.data`. The proxy generates a fresh message UUID. |
+| Known transient failure before submission, such as proxy busy or `not_sent` | Schedule another attempt. Keep the existing `first_submission` setting because this failure adds no uncertainty about earlier attempts. |
+| Permanent request or configuration error, or non-retryable EET rejection | Record the failure and alert the operator. Retry explicitly transient EET errors according to their documented code. |
+
+Use capped backoff and persist the next attempt time. Alert on repeated failures or an aging backlog while continuing transient retries. A timeout can occur after EET accepts a sale. The repeat flag tells EET that the sale may already have been submitted. Store the response message UUID and diagnostic identifiers when available for reconciliation. [Finanční správa retry guidance](https://eet.gov.cz/cs/zacinam-s-eet/prakticke-informace)
 
 ## Rollout and rollback
 
 1. Review discovery results and approve the mapping and report integration with the operator. Test on a restored representative database and EET Playground.
-2. Install the custom schema and watcher disabled. Backfill or establish a cutover boundary using the verified source semantics; reconcile the boundary to prevent missed or duplicated events.
-3. If using a trigger, install it during a maintenance window. Start the watcher in capture-only mode and compare captured events with source records. Enable production submission after the timing and reconciliation checks pass.
-4. Monitor backlog, failed claims, ambiguous outcomes and service health. Keep a documented operator reconciliation procedure.
-5. Before a vendor upgrade, stop capture and remove the trigger if installed. Run discovery again against the upgraded schema and repeat the payment fixtures before re-enabling capture.
-6. For rollback, stop new dispatches, stop the watcher and remove or disable any trigger with bounded lock acquisition. Retain the custom records. Verify POS operation and account for events committed during the interruption before resuming.
+2. Install the custom schema and start the worker in capture-only mode. Establish a cutover boundary and compare the queue with the source records. Enable production submission after the timing and reconciliation checks pass.
+3. Before a vendor upgrade, pause capture. Run discovery again and repeat the payment fixtures before resuming.
+4. For rollback, stop the worker and retain the outbox. Account for payments committed during the interruption before resuming capture and delivery.
 
 ## Acceptance checklist
 
 - [ ] Installed-version mapping, payment/refund examples, time and currency rules, and report integration are approved.
-- [ ] Committed events appear once; rolled-back transactions produce none; notification loss and restart recover through polling.
-- [ ] Concurrent claims and expired leases cannot overwrite newer claims; a crash after dispatch requires reconciliation.
-- [ ] Playground tests cover accepted, rejected, not-sent and ambiguous outcomes, with POK stored only in the custom table.
-- [ ] Upgrade and rollback have been rehearsed. If enabled, the trigger has been installed and removed in staging with a bounded lock wait.
-- [ ] Checkout load tests cover capture latency and failure behavior. The operator has approved submission timing and reconciliation.
+- [ ] Committed events appear once. Rolled-back transactions produce none. Capture recovers after restart, late commits and outages.
+- [ ] A timeout or crash after dispatch schedules a repeat with identical `data` and `first_submission: false`. An old claim cannot overwrite a newer result.
+- [ ] Playground and fault tests cover accepted, rejected, not-sent and ambiguous outcomes. POK is stored only in the custom outbox.
+- [ ] Checkout and capture continue while the proxy is slow or offline. Upgrade and rollback have been rehearsed. The operator has reviewed submission timing and reconciliation.
