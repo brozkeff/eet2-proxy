@@ -1,8 +1,8 @@
 ---
 status: Accepted
 date: 2026-12-19
-responsible: Project maintainers
-accountable: Project maintainers
+responsible: Martin Malec
+accountable: Martin Malec
 ---
 # Builds and Releases
 
