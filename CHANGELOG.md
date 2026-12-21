@@ -9,13 +9,17 @@ Vydání číslujeme podle [SemVer](https://semver.org/lang/cs/).
 
 ### Přidáno
 
-- Režim `--behind-proxy` vyžaduje místní posluchač a bearer token. Volitelný
-  seznam `allowed_ips` kontroluje adresu klienta předanou reverzní proxy.
+- Apache obsluhuje HTTPS pro klienty v místní síti i přes internet.
+  Režim `--behind-proxy` vyžaduje adresu loopback a platný bearer token
+  u všech koncových bodů.
+- Volitelný seznam `allowed_ips` podporuje adresy IPv4 a IPv6 a rozsahy
+  CIDR. Apache přepisuje hlavičku `X-Real-IP` adresou přímého spojení.
 - Soubor `token_file` podporuje více současně platných tokenů a jejich
   výměnu nebo odvolání bez restartu.
 - Pomocný klient přijímá vlastní soubor s tokenem přes `--token-file`.
 - Přidány příklady nasazení s Apache a HTTPS, služby pro systemd a SysV init
   a návod pro Debian, Ubuntu a Linux Mint.
+  [Návod k nasazení](docs/deployment.md).
   [Rozhodnutí o vzdáleném přístupu](docs/decisions/0005%20Remote%20Access.md).
 
 ### Změněno
@@ -24,6 +28,9 @@ Vydání číslujeme podle [SemVer](https://semver.org/lang/cs/).
 - Běžná CI spouští kontroly pouze na Ubuntu. Sestavení pro všechny platformy
   probíhají při ručním vydání a binární soubor pro Windows se před zveřejněním
   spustí na Windows.
+
+[Vydání a binární soubory](https://github.com/brozkeff/eet2-proxy/releases/tag/v0.2.0)
+· [Úplný přehled změn](https://github.com/brozkeff/eet2-proxy/compare/v0.1.1...v0.2.0)
 
 ## [0.1.1] - 2026-12-20
 
