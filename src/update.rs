@@ -262,6 +262,47 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn interrupted_download_preserves_installed_binary() {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+        let directory = tempfile::tempdir().unwrap();
+        let executable = directory.path().join("eet2-wrapper");
+        std::fs::write(&executable, b"installed").unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            let (mut connection, _) = listener.accept().await.unwrap();
+            let mut request = BufReader::new(&mut connection);
+            let mut line = String::new();
+            loop {
+                line.clear();
+                assert_ne!(request.read_line(&mut line).await.unwrap(), 0);
+                if line == "\r\n" {
+                    break;
+                }
+            }
+            connection
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\npartial")
+                .await
+                .unwrap();
+            connection.shutdown().await.unwrap();
+        });
+        let client = reqwest::Client::builder()
+            .tls_backend_preconfigured(crate::tls_config().unwrap())
+            .no_proxy()
+            .timeout(Duration::from_secs(3))
+            .build()
+            .unwrap();
+        let error = install(&client, &base, &executable, "", "v0.3.1")
+            .await
+            .unwrap_err();
+        server.await.unwrap();
+        assert!(format!("{error:#}").contains("GitHub download interrupted"));
+        assert_eq!(std::fs::read(&executable).unwrap(), b"installed");
+        assert_eq!(directory.path().read_dir().unwrap().count(), 1);
+    }
+
     #[test]
     #[ignore = "requires an actual release binary and its Sigstore bundle"]
     fn verifies_release_attestation() {

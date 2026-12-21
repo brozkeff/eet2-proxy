@@ -12,6 +12,8 @@ Vydání číslujeme podle [SemVer](https://semver.org/lang/cs/).
 - Příkaz `eet2-wrapper update` aktualizuje binárku z GitHubu na macOS s čipem
   Apple a na Linuxu x86-64. Před výměnou ověřuje podepsaný doklad o sestavení
   bez závislosti na GitHub CLI.
+- Při přerušeném stahování aktualizace zůstane funkční původní binárka
+  a neúplný soubor se odstraní.
 
 ## [0.2.0] - 2026-12-20
 
