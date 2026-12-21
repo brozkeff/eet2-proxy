@@ -5,6 +5,8 @@ Vydání číslujeme podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-21
+
 ### Přidáno
 
 - Vydání na GitHubu přikládají ke každé binárce podepsaný doklad o sestavení
@@ -14,6 +16,9 @@ Vydání číslujeme podle [SemVer](https://semver.org/lang/cs/).
   bez závislosti na GitHub CLI.
 - Při přerušeném stahování aktualizace zůstane funkční původní binárka
   a neúplný soubor se odstraní.
+
+[Vydání a binární soubory](https://github.com/brozkeff/eet2-proxy/releases/tag/v0.3.0)
+· [Úplný přehled změn](https://github.com/brozkeff/eet2-proxy/compare/v0.2.0...v0.3.0)
 
 ## [0.2.0] - 2026-12-20
 
