@@ -5,6 +5,11 @@ Vydání číslujeme podle [SemVer](https://semver.org/lang/cs/).
 
 ## [Unreleased]
 
+### Přidáno
+
+- Vydání na GitHubu přikládají ke každé binárce podepsaný doklad o sestavení
+  ve formátu Sigstore.
+
 ## [0.2.0] - 2026-12-20
 
 ### Přidáno

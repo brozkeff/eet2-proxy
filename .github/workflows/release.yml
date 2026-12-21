@@ -130,9 +130,15 @@ jobs:
           echo "binary=release/$filename" >> "$GITHUB_OUTPUT"
           echo "sbom=release/$filename.cdx.json" >> "$GITHUB_OUTPUT"
       - name: Attest the binary
+        id: provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: ${{ steps.files.outputs.binary }}
+      - name: Include the provenance bundle in the release
+        env:
+          BUNDLE_PATH: ${{ steps.provenance.outputs.bundle-path }}
+          BINARY_PATH: ${{ steps.files.outputs.binary }}
+        run: cp -- "$BUNDLE_PATH" "$BINARY_PATH.sigstore.json"
       - name: Attest the binary SBOM
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
