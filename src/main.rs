@@ -5,6 +5,11 @@ mod receipt;
 mod rpc;
 mod sale;
 mod signing;
+#[cfg(any(
+    all(target_os = "macos", target_arch = "aarch64"),
+    all(target_os = "linux", target_arch = "x86_64", target_env = "musl")
+))]
+mod update;
 
 use std::io::Read;
 use std::net::SocketAddr;
@@ -152,7 +157,24 @@ async fn run() -> Result<()> {
 
     if command.is_none() || command.as_deref() == Some("--help".as_ref()) {
         println!("eet2-wrapper serve --config PATH [--behind-proxy]\neet2-wrapper --version");
+        println!("eet2-wrapper update");
         return Ok(());
+    }
+
+    if command.as_deref() == Some("update".as_ref()) {
+        ensure!(args.next().is_none(), "expected 'update' without arguments");
+        #[cfg(any(
+            all(target_os = "macos", target_arch = "aarch64"),
+            all(target_os = "linux", target_arch = "x86_64", target_env = "musl")
+        ))]
+        return update::run().await;
+        #[cfg(not(any(
+            all(target_os = "macos", target_arch = "aarch64"),
+            all(target_os = "linux", target_arch = "x86_64", target_env = "musl")
+        )))]
+        anyhow::bail!(
+            "self-update is unavailable for this build. Download the latest release from https://github.com/brozkeff/eet2-proxy/releases/latest"
+        );
     }
 
     ensure!(

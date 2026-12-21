@@ -47,6 +47,24 @@ Skript bere i samotný cílový triple. Binárky pro Linux a Windows uloží do
 `dist/x86_64-unknown-linux-musl/` a `dist/x86_64-pc-windows-gnu/`.
 Vývojovou binárku poznáte podle výstupu `eet2-wrapper --version`.
 
+## Aktualizace binárky z GitHubu
+
+Na macOS s čipem Apple a na Linuxu x86-64 lze binárku staženou z GitHubu
+aktualizovat příkazem:
+
+```sh
+./eet2-wrapper update
+```
+
+Příkaz stáhne novější stabilní vydání a před výměnou ověří podepsaný doklad
+o sestavení z tohoto repozitáře. GitHub CLI není potřeba. Pokud aktualizace
+selže, původní binárka zůstane na místě. Příkaz potřebuje právo zápisu do
+adresáře s binárkou. Po úspěšné výměně restartujte běžící službu.
+
+Na Windows stáhněte novou verzi ze stránky
+[vydání na GitHubu](https://github.com/brozkeff/eet2-proxy/releases/latest)
+a po zastavení služby nahraďte soubor ručně.
+
 ## První ověření v Playgroundu
 
 1. Na webu Finanční správy si stáhněte sadu pokladních certifikátů pro

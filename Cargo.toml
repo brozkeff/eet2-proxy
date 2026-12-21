@@ -32,6 +32,11 @@ webpki-roots = "1"
 x509-parser = { version = "0.18", features = ["verify"] }
 zeroize = "1"
 
+[target.'cfg(any(all(target_os = "macos", target_arch = "aarch64"), all(target_os = "linux", target_arch = "x86_64", target_env = "musl")))'.dependencies]
+semver = "1"
+sigstore-verify = { version = "0.18", default-features = false, features = ["aws-lc-rs"] }
+tempfile = "3"
+
 [profile.release]
 lto = "thin"
 strip = "symbols"

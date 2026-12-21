@@ -9,6 +9,9 @@ Vydání číslujeme podle [SemVer](https://semver.org/lang/cs/).
 
 - Vydání na GitHubu přikládají ke každé binárce podepsaný doklad o sestavení
   ve formátu Sigstore.
+- Příkaz `eet2-wrapper update` aktualizuje binárku z GitHubu na macOS s čipem
+  Apple a na Linuxu x86-64. Před výměnou ověřuje podepsaný doklad o sestavení
+  bez závislosti na GitHub CLI.
 
 ## [0.2.0] - 2026-12-20
 
